@@ -1,0 +1,150 @@
+Metadata-Version: 2.4
+Name: odds-cli
+Version: 0.1.0
+Summary: Agent-friendly CLI for the Odds Service API
+Author: Luis Marte
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: httpx>=0.27
+Requires-Dist: python-dotenv>=1.0
+Requires-Dist: rich>=13.7
+Requires-Dist: typer<1.0,>=0.12
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+Requires-Dist: respx>=0.21; extra == "dev"
+
+# odds-cli
+
+`odds-cli` is a small command-line client for the Odds Service API in
+`/Users/lmarte/Documents/Projects/sharp/odds_api`.
+
+The design goal is simple:
+
+- Keep commands close to the API surface.
+- Default to JSON so agents can parse output reliably.
+- Offer optional table output for quick human inspection.
+- Make quota metadata available on demand.
+
+## Install
+
+```bash
+cd /Users/lmarte/Documents/Projects/cli-tools/odds-cli
+uv venv
+source .venv/bin/activate
+uv pip install -e ".[dev]"
+```
+
+## Configure
+
+Set the service URL with either the service root or the `/api` path:
+
+```bash
+export ODDS_API_BASE_URL="http://localhost:8000"
+```
+
+or
+
+```bash
+export ODDS_API_BASE_URL="http://localhost:8000/api"
+```
+
+The CLI normalizes both forms to the API base path.
+
+Optional environment variables:
+
+- `ODDS_CLI_TIMEOUT`: request timeout in seconds. Default: `30`
+- `ODDS_CLI_OUTPUT`: `json` or `table`. Default: `json`
+
+## Command Surface
+
+The current CLI tracks the service routes that exist today:
+
+- `odds health`
+- `odds sports`
+- `odds events <sport>`
+- `odds featured-odds <sport>`
+- `odds event-odds <sport> <event-id>`
+- `odds scores <sport>`
+- `odds historical-events <sport> --date <iso8601>`
+- `odds historical-odds <sport> --date <iso8601> --region <region>`
+- `odds historical-event-odds <sport> <event-id> --date <iso8601> --region <region>`
+
+Notes:
+
+- Live odds endpoints currently mirror the FastAPI service, so they do not expose
+  `oddsFormat` or `dateFormat` flags even though the upstream vendor supports them.
+- `sports` also mirrors the current service route, which does not expose an `all`
+  flag today.
+
+## Agent Guidance
+
+For agent use, prefer these rules:
+
+- Keep the default `--output json`.
+- Add `--envelope` when you need HTTP status, request URL, or quota headers.
+- Pass multi-value filters either as repeated flags or comma-separated values.
+- Prefer `featured-odds` for `h2h`, `spreads`, `totals`, and `outrights`.
+- Prefer `event-odds` for props, period markets, and alternate lines.
+
+Examples:
+
+```bash
+odds sports
+odds events basketball_nba --commence-time-from 2026-03-28T00:00:00Z --commence-time-to 2026-03-28T23:59:59Z
+odds featured-odds americanfootball_nfl --market h2h --market spreads --region us
+odds event-odds basketball_nba da359da99aa27e97d38f2df709343998 --market player_points --region us
+odds scores basketball_nba --days-from 1
+odds historical-odds americanfootball_nfl --date 2025-09-15T18:00:00Z --region us --market h2h
+```
+
+Envelope example:
+
+```bash
+odds featured-odds basketball_nba --market h2h --region us --envelope
+```
+
+Example JSON shape:
+
+```json
+{
+  "ok": true,
+  "status_code": 200,
+  "request_url": "http://localhost:8000/api/basketball_nba/odds?markets=h2h&regions=us",
+  "quota": {
+    "x-requests-last": "1",
+    "x-requests-remaining": "99",
+    "x-requests-used": "1"
+  },
+  "body": {
+    "data": []
+  }
+}
+```
+
+## Human Output
+
+Use `--output table` for the commands where a summary view is useful:
+
+```bash
+odds sports --output table
+odds scores basketball_nba --output table
+odds featured-odds americanfootball_nfl --market h2h --region us --output table
+```
+
+The table view is intentionally shallow. For complete nested bookmaker and outcome
+data, use JSON output.
+
+## Development
+
+Run tests:
+
+```bash
+uv run pytest
+```
+
+Show help:
+
+```bash
+odds --help
+odds featured-odds --help
+```

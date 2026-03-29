@@ -1,0 +1,2 @@
+[console_scripts]
+odds = odds_cli.cli:main
